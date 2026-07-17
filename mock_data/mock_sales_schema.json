@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Mock Sales Dataset",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "Month",
+      "Region",
+      "ProductCategory",
+      "Product",
+      "Sales",
+      "Profit",
+      "Orders",
+      "CustomerSatisfaction",
+      "SalesChannel"
+    ],
+    "properties": {
+      "Month": {
+        "type": "string",
+        "enum": ["Jan", "Feb", "Mar", "Apr", "May", "Jun"]
+      },
+      "Region": {
+        "type": "string",
+        "enum": ["North", "South", "East", "West"]
+      },
+      "ProductCategory": {
+        "type": "string",
+        "enum": ["Electronics", "Furniture", "Clothing"]
+      },
+      "Product": {
+        "type": "string"
+      },
+      "Sales": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "Profit": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "Orders": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "CustomerSatisfaction": {
+        "type": "number",
+        "minimum": 1,
+        "maximum": 5
+      },
+      "SalesChannel": {
+        "type": "string",
+        "enum": ["Online", "Retail", "Distributor"]
+      }
+    },
+    "additionalProperties": false
+  }
+}
