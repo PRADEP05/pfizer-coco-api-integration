@@ -199,6 +199,20 @@ function toGraphPayload(payload: VisualizationPayloadLike): GraphPayload | null 
   const type = payload.type;
   if (!type || type === 'none') return null;
 
+  // Table type: pass raw rows directly without numeric aggregation.
+  if (type === 'table') {
+    const rows = Array.isArray(payload.data) ? payload.data : [];
+    if (!rows.length) return null;
+    const columns = Object.keys(rows[0]);
+    return {
+      type: 'table',
+      title: payload.title ?? 'Results',
+      data: [],          // unused for table type
+      tableRows: rows,
+      tableColumns: columns,
+    };
+  }
+
   // Keep chart types aligned with renderer-supported set.
   if (!['bar', 'line', 'pie', 'area', 'scatter'].includes(type)) return null;
 

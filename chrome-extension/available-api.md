@@ -42,6 +42,7 @@ GET /api/v1/daily-briefing/{brand_name}
 
 Note: The system resolves brand names to UUIDs automatically.
 The Planner should always use brand names (Paxlovid, Nurtec, etc.), never UUIDs.
+The API executor, not the Planner, is responsible for converting brand names into UUIDs.
 
 ---
 

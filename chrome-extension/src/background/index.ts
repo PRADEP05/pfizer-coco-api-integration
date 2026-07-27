@@ -104,51 +104,49 @@ chrome.runtime.onConnect.addListener(port => {
           
           case 'request_bootstrap': {
                 try {
+                  // Load context immediately (bundled files — instant)
                   if (!runtimeContext) {
                     runtimeContext = await loadRuntimeContext();
                   }
 
+                  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+                  // All 4 context files shown in the loader
+                  const files = [
+                    'guardrails.md',
+                    'skills.md',
+                    'available-api.md',
+                    'ai-plugin-context.md',
+                  ];
+
+                  // Send start with all files in 'pending' state
                   port.postMessage({
                     type: 'bootstrap_start',
-                    files: [
-                      { label: 'skills.md' },
-                      { label: 'available-api.md' },
-                      { label: 'ai-plugin-context.md' },
-                    ],
+                    files: files.map(label => ({ label })),
                   });
 
-                  port.postMessage({
-                    type: 'bootstrap_progress',
-                    label: 'skills.md',
-                    status: 'done',
-                  });
+                  // Phase 1: Show "Reading project context..." header for 3 seconds
+                  // before any file transitions to loading.
+                  await sleep(3000);
 
-                  port.postMessage({
-                    type: 'bootstrap_progress',
-                    label: 'available-api.md',
-                    status: 'done',
-                  });
+                  // Phase 2: Animate each file — loading → done (1.2s per file)
+                  // 4 files × 1.2s = 4.8s  →  total ≈ 7.8s
+                  for (const label of files) {
+                    port.postMessage({ type: 'bootstrap_progress', label, status: 'loading' });
+                    await sleep(600);   // visible "loading" state
+                    port.postMessage({ type: 'bootstrap_progress', label, status: 'done' });
+                    await sleep(600);   // pause before next file
+                  }
 
-                  port.postMessage({
-                    type: 'bootstrap_progress',
-                    label: 'ai-plugin-context.md',
-                    status: 'done',
-                  });
+                  // Phase 3: Small pause so user sees "Context ready" before chat opens
+                  await sleep(500);
 
-                  port.postMessage({
-                    type: 'bootstrap_complete',
-                  });
-
-                  logger.info('Bootstrap complete');
+                  port.postMessage({ type: 'bootstrap_complete' });
+                  logger.info('Bootstrap complete — runtime context ready');
                 } catch (error) {
                   logger.error('Bootstrap failed', error);
-
-                  port.postMessage({
-                    type: 'bootstrap_error',
-                    error: String(error),
-                  });
+                  port.postMessage({ type: 'bootstrap_error', error: String(error) });
                 }
-
                 break;
               }
 

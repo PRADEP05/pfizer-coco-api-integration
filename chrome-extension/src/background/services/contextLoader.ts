@@ -115,9 +115,10 @@
 import skillsContent from '../../../skills.md?raw';
 import availableApiContent from '../../../available-api.md?raw';
 import pluginContextContent from '../../../ai-plugin-context.md?raw';
+import guardRailsContent from '../../../guardrails.md?raw';
 
 export interface RuntimeContext {
-  // guardRails: string;
+  guardRails: string;
   skills: string;
   availableApi: string;
   pluginContext: string;
@@ -125,29 +126,24 @@ export interface RuntimeContext {
 }
 
 export async function loadRuntimeContext(): Promise<RuntimeContext> {
-  const startTime = Date.now();
+  // Files are bundled at build time — loading is synchronous and instant.
+  // The animated timing for the bootstrap loader is handled in index.ts.
   const context: RuntimeContext = {
-      skills: skillsContent,
-      availableApi: availableApiContent,
-      pluginContext: pluginContextContent,
-      loadedAt: Date.now(),
-      };
-    const MIN_BOOTSTRAP_TIME = 8000;
-    const elapsed = Date.now() - startTime;
-
-    if (elapsed < MIN_BOOTSTRAP_TIME) {
-      await new Promise(resolve => setTimeout(resolve, MIN_BOOTSTRAP_TIME - elapsed));
-    }
-
+    guardRails: guardRailsContent,
+    skills: skillsContent,
+    availableApi: availableApiContent,
+    pluginContext: pluginContextContent,
+    loadedAt: Date.now(),
+  };
   return context;
 }
 
 export function buildContextString(context: RuntimeContext): string {
   const sections: string[] = [];
 
-  // if (context.guardRails.trim()) {
-  //   sections.push(`## Guard Rails\n${context.guardRails.trim()}`);
-  // }
+  if (context.guardRails.trim()) {
+    sections.push(`## Guard Rails\n${context.guardRails.trim()}`);
+  }
 
   if (context.skills.trim()) {
     sections.push(`## Allowed Skills\n${context.skills.trim()}`);
@@ -167,7 +163,7 @@ export function buildContextString(context: RuntimeContext): string {
 
   return (
     `# RUNTIME CONTEXT (bundled with extension)\n` +
-    `> Follow the Guard Rails and Skills scope strictly for every response.\n\n` +
+    `> Follow the Guardrails, Allowed Skills, Available APIs, and AI Plugin Context strictly for every response.\n\n` +
     sections.join('\n\n---\n\n')
   );
 }

@@ -1,5 +1,21 @@
 # CoCo API Context
 
+## Guardrail Priority
+
+The rules in guardrails.md override all other API instructions.
+
+Priority order when instructions conflict:
+1. **guardrails.md** — highest priority
+2. **available-api.md**
+3. **ai-plugin-context.md** — lowest priority
+
+Never bypass API execution rules.
+Never navigate to API endpoints in the browser.
+Never call an endpoint outside the allowlist.
+Never expose JWT tokens in chat output.
+
+---
+
 ## Purpose
 
 CoCo (Campaign Optimization Companion) provides brand performance, audience insights,

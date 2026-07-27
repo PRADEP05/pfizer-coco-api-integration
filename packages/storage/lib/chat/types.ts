@@ -14,11 +14,15 @@ export interface GraphDataPoint {
 }
 
 export interface GraphPayload {
-  type: 'bar' | 'line' | 'pie' | 'area' | 'scatter';
+  type: 'bar' | 'line' | 'pie' | 'area' | 'scatter' | 'table';
   title?: string;
   xLabel?: string;
   yLabel?: string;
   data: GraphDataPoint[];
+  /** For table type: raw multi-column rows to render in the table renderer. */
+  tableRows?: Record<string, unknown>[];
+  /** For table type: column names in display order. */
+  tableColumns?: string[];
 }
 
 export interface Message {

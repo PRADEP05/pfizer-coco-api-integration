@@ -3,6 +3,7 @@ import type { VisualizationFieldSchema } from '@extension/storage';
 import { ApiClient } from '../api/client';
 import { normalizeTabularData } from './normalizer';
 import { resolveEndpointPath } from '../cocoEntityResolver';
+import { assertAllowedEndpoint, httpStatusToUserMessage } from '../cocoApiGuard';
 import { createLogger } from '@src/background/log';
 
 const logger = createLogger('VisualizationDataFetcher');
@@ -41,35 +42,59 @@ export async function fetchVisualizationData(
     return { data: [], schema: [], warnings: ['Visualization API base URL is not configured. Set it in Options → Visualization Data API.'] };
   }
 
-  const client = new ApiClient({
-    baseUrl: config.baseUrl,
-    apiKey: config.apiKey || undefined,
-    timeoutMs: config.timeoutMs,
-  });
+  // JWT guard: require a token before attempting any CoCo API call.
+  if (!config.apiKey?.trim()) {
+    return {
+      data: [],
+      schema: [],
+      warnings: [
+        'Missing CoCo API token. Please configure it in Options → Models tab → Visualization Data API → API Key.',
+      ],
+    };
+  }
 
   // Use the Planner-selected endpoint when provided; fall back to configured default.
   const rawPath = apiEndpoint?.trim() || config.dataPath;
 
-  // Entity resolution: if the path contains a brand name where a UUID is expected
-  // (e.g. /api/v1/brand-funnel/Paxlovid/summary), substitute the correct brand_id.
-  const resolvedPath = config.apiKey
-    ? await resolveEndpointPath(rawPath, config.baseUrl, config.apiKey)
-    : rawPath;
+  // Endpoint allowlist guard: block hallucinated paths and wrong-domain full URLs
+  // before any network call is made.
+  try {
+    assertAllowedEndpoint(rawPath);
+  } catch (guardError) {
+    const msg = guardError instanceof Error ? guardError.message : String(guardError);
+    logger.error('Guardrail blocked endpoint:', msg);
+    return { data: [], schema: [], warnings: [msg] };
+  }
+
+  const client = new ApiClient({
+    baseUrl: config.baseUrl,
+    apiKey: config.apiKey,
+    timeoutMs: config.timeoutMs,
+  });
+
+  // Entity resolution: substitute brand names with UUIDs for brand-ID endpoints.
+  const resolvedPath = await resolveEndpointPath(rawPath, config.baseUrl, config.apiKey);
 
   try {
     const raw = await client.callJson<unknown>({
       path: resolvedPath,
       method: 'GET',
-      // Do NOT send internal NanoBrowser params (q, requirements) to external REST APIs.
-      // The CoCo and other third-party APIs do not accept these and may reject the request.
+      // Do NOT send internal NanoBrowser params to external REST APIs.
     });
 
-    // Normalize supported API shapes into records + schema for renderer
     const normalized = normalizeTabularData(raw);
     return { data: normalized.records, schema: normalized.schema, warnings: normalized.warnings };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logger.error('Failed to fetch visualization data:', message);
-    return { data: [], schema: [], warnings: [`Failed to fetch visualization data: ${message}`] };
+
+    // Map HTTP status codes to user-friendly guardrail messages.
+    const statusMatch = message.match(/\((\d{3})\)/);
+    const httpStatus = statusMatch ? parseInt(statusMatch[1], 10) : 0;
+    const userMessage = httpStatus >= 400
+      ? httpStatusToUserMessage(httpStatus, resolvedPath)
+      : `Failed to fetch data: ${message}`;
+
+    return { data: [], schema: [], warnings: [userMessage] };
   }
 }

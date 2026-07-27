@@ -44,7 +44,7 @@ export const plannerOutputSchema = z.object({
   // --- Optional visualization & data fields ---
   // Populated by the Planner when the query needs a chart or external API data.
   // Default to safe no-op values so existing browser tasks are unaffected.
-  visualization_type: z.enum(['bar', 'line', 'pie', 'area', 'scatter', 'none']).optional().default('none'),
+  visualization_type: z.enum(['bar', 'line', 'pie', 'area', 'scatter', 'table', 'none']).optional().default('none'),
   visualization_title: z.string().optional().default(''),
   api_data_requirements: z.string().optional().default(''),
   needs_api_data: z.boolean().optional().default(false),

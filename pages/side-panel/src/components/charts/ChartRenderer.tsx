@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef } from 'react';
 import * as d3 from 'd3';
 import type { GraphPayload, GraphDataPoint } from '@extension/storage';
+import TableRenderer from './TableRenderer';
 
 interface ChartRendererProps {
   graph?: GraphPayload;
@@ -24,6 +25,11 @@ function fmtVal(v: number): string {
 }
 
 export default function ChartRenderer({ graph }: ChartRendererProps) {
+  // Route table type to the dedicated table renderer (no D3 / SVG needed).
+  if (graph?.type === 'table') {
+    return <TableRenderer graph={graph} />;
+  }
+
   const ref = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
