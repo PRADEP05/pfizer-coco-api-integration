@@ -221,10 +221,10 @@ export class Executor {
             break;
           }
 
-          // API-FIRST: when the Planner flags a data need, call the external
-          // API. The API is the ONLY source of truth — browser navigation is
-          // NEVER used as a fallback for API-data queries, because page content
-          // may be stale, require login, or contradict the API response.
+          // API-FIRST: try the external API before browser scraping.
+          // If the API returns data → done, no browser needed.
+          // If the API returns nothing → set apiExhausted and let the Navigator
+          //   fall back to browser scraping as the secondary source.
           if (!apiFirstAttempted && latestPlanOutput?.result?.needs_api_data) {
             apiFirstAttempted = true;
             const satisfied = await this.tryApiFirst(latestPlanOutput.result);
@@ -234,19 +234,12 @@ export class Executor {
                 this.context.finalAnswer || latestPlanOutput.result.final_answer || this.context.taskId;
               break;
             }
-            // API was called but returned no usable data (empty response, auth
-            // error, or unsupported format). Surface this to the user and stop
-            // — do NOT fall back to browser navigation which would show stale
-            // page content instead of live API data.
-            this.context.emitEvent(
-              Actors.VISUALIZER,
-              ExecutionState.STEP_FAIL,
-              'The API returned no data. Possible causes: JWT token expired (refresh it in Settings → Visualization Data API), the endpoint returned an empty result, or the response format was not recognised.',
-            );
-            completedByApi = true;
-            this.context.finalAnswer =
-              'API returned no data. Please check your JWT token in Settings → Visualization Data API and try again.';
-            break;
+            // API had no usable data → fall back to browser navigation.
+            // The Visualizer already emitted a user-visible warning.
+            // apiExhausted = true tells the post-loop code not to re-run
+            // the visualization service, so the Navigator's result is final.
+            logger.warning('API returned no data — falling back to browser navigation');
+            apiExhausted = true;
           }
         }
 

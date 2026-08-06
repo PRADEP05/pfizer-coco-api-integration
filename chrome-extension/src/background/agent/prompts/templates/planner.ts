@@ -129,11 +129,11 @@ These are AUTHENTICATED REST APIs, NOT websites — they MUST be called programm
 - Set "needs_api_data": true  ← trigger the programmatic API call
 - Set "api_endpoint" to the exact path (e.g. "/api/v1/brands", "/api/v1/performance-metrics/all-brands-metrics")
 - For paths with {brand_name} or similar placeholders, fill in the actual value from the user's query (e.g. "/api/v1/audience-optimizer/Paxlovid/snapshot")
-- Set "done": true  ← CRITICAL: this immediately stops the loop so the Navigator NEVER runs
-- Set "final_answer": "Fetching data from [api_endpoint]..." ← shown as progress to the user
-- Set "next_steps": "" ← must be empty when done=true
-- **The API is ALWAYS the source of truth. If the API has no info, say so. NEVER fall back to browser/website scraping for API queries.**
-- **The website may contain stale data. The API response is always preferred and final.**
+- Set "done": false  ← keeps the loop alive so the Navigator can scrape if the API returns nothing
+- Set "next_steps": "Fetching data from [api_endpoint]..." ← shown as progress in the chat
+- Set "final_answer": "" ← must be empty when done=false
+- **PRIMARY: API is always tried first. If API returns data → stop, show result.**
+- **FALLBACK: If API returns no data, the Navigator will scrape the page as a secondary source.**
 - NEVER use the current browser tab's domain to construct API URLs
 
 CoCo API visualization guide — set visualization_type accordingly:
