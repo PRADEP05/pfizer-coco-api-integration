@@ -52,8 +52,22 @@ export const plannerOutputSchema = z.object({
    * The specific API path to call when needs_api_data=true.
    * The Planner picks this from the available_api.md context (e.g. "/sales", "/sales-table").
    * Falls back to the configured default dataPath when empty.
+   * Use api_endpoints (plural) instead when multiple sources are needed.
    */
   api_endpoint: z.string().optional().default(''),
+  /**
+   * Multiple API endpoints for multi-source analytics (e.g. Gross Sales + Forecast + Campaign Metrics).
+   * When non-empty, the executor fetches all in parallel and merges results before visualization.
+   * Overrides api_endpoint (singular) when set.
+   * Example: ["/api/v1/performance-metrics/all-metrics/Paxlovid", "/api/v1/campaign-optimizer/metrics/Paxlovid"]
+   */
+  api_endpoints: z.array(z.string()).optional().default([]),
+  /**
+   * Query parameters to append to the API call (e.g. for /api/v1/metric-data-points).
+   * Example: { brand_name: "Paxlovid", metric_name: "Gross Sales", geography_type: "National" }
+   * Leave empty for endpoints that do not require query parameters.
+   */
+  api_query_params: z.record(z.string()).optional().default({}),
 });
 
 export type PlannerOutput = z.infer<typeof plannerOutputSchema>;

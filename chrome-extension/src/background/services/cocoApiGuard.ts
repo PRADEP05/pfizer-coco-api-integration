@@ -19,12 +19,19 @@ const ALLOWED_ENDPOINT_PATTERNS: RegExp[] = [
   /^\/api\/v1\/metric-data-points$/,
   /^\/api\/v1\/audience-optimizer\/[^/]+\/snapshot$/,
   /^\/api\/v1\/campaign-optimizer\/metrics\/[^/]+$/,
+  /^\/api\/v1\/campaign-optimizer\/details$/,
   /^\/api\/v1\/ao-ai-summary\/[^/]+$/,
   /^\/api\/v1\/co-ai-summary\/[^/]+$/,
   /^\/api\/v1\/brand-funnel\/[^/]+\/summary$/,
   /^\/api\/v1\/performance-metrics\/all-metrics\/[^/]+$/,
+  /^\/api\/v1\/performance-metrics\/metric\/[^/]+$/,
+  /^\/api\/v1\/performance-metrics\/dimensions\/[^/]+$/,
   /^\/api\/v1\/advanced-insights\/[^/]+$/,
   /^\/api\/v1\/daily-briefing\/[^/]+$/,
+  /^\/api\/v1\/competitive-insights\/weekly-briefing$/,
+  // NOTE: /api/v1/performance-metrics/all-brands-metrics is intentionally absent —
+  // it is DISABLED (server returns 500). For brand comparison use individual
+  // /performance-metrics/all-metrics/{brand_name} calls via api_endpoints array.
 ];
 
 /**

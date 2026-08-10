@@ -122,20 +122,30 @@ function getLabelField(
     return key ?? null;
   }
 
-  // Score each string field by how well it matches the query/title context.
+  // Step 1: Semantic priority — well-known human-readable label fields always win.
+  // This prevents UUID or internal ID fields from being chosen as chart labels.
+  const semanticPriority = ['name', 'title', 'label', 'metric_name', 'display_name', 'category', 'segment', 'channel', 'region', 'brand_name', 'brand'];
+  for (const preferred of semanticPriority) {
+    if (stringFields.includes(preferred)) return preferred;
+  }
+
+  // Exclude *_id fields from label candidates — they are UUIDs, not readable labels.
+  const nonIdFields = stringFields.filter(f => !/_id$/i.test(f) && f.toLowerCase() !== 'id');
+  const candidates = nonIdFields.length > 0 ? nonIdFields : stringFields;
+
+  // Step 2: Score each candidate field by how well it matches the query/title context.
   // E.g. context "distribution over channels" → "Channel" scores higher than "Month".
-  if (context.trim()) {
-    const scored = stringFields
+  if (context.trim() && candidates.length) {
+    const scored = candidates
       .map(name => ({ name, score: scoreFieldByContext(name, context) }))
       .sort((a, b) => b.score - a.score);
     if (scored[0].score > 0) return scored[0].name;
   }
 
-  // No context match — prefer clearly categorical fields over temporal ones.
-  // e.g. "Channel", "Region", "Product" beat "Month", "Year", "Date" as default labels.
+  // Step 3: No context match — prefer non-temporal fields over date/time fields.
   const temporalPattern = /^(month|year|date|quarter|week|day|time|period|timestamp)/i;
-  const nonTemporal = stringFields.filter(f => !temporalPattern.test(f));
-  return nonTemporal.length > 0 ? nonTemporal[0] : stringFields[0];
+  const nonTemporal = candidates.filter(f => !temporalPattern.test(f));
+  return nonTemporal.length > 0 ? nonTemporal[0] : candidates[0];
 }
 
 /**

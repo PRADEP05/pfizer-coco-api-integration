@@ -81,9 +81,17 @@ function getDirectJsonRecords(value: unknown): Record<string, unknown>[] | null 
     const commonKeys = ['data', 'records', 'items', 'item', 'results', 'result', 'rows', 'brands', 'metrics', 'snapshots', 'entries', 'list'];
     for (const key of commonKeys) {
       const candidate = value[key];
-      if (Array.isArray(candidate) && candidate.every(isRecord)) {
+      if (Array.isArray(candidate) && candidate.length > 0 && candidate.every(isRecord)) {
         return candidate as Record<string, unknown>[];
       }
+    }
+
+    // UUID-keyed dictionary: { "uuid1": {...}, "uuid2": {...} }
+    // e.g. /api/v1/performance-metrics/all-metrics response shape.
+    // Detect when every top-level value is a non-null object and convert to an array.
+    const topLevelValues = Object.values(value);
+    if (topLevelValues.length > 0 && topLevelValues.every(isRecord)) {
+      return topLevelValues as Record<string, unknown>[];
     }
 
     const nested = findFirstRecordArray(value, 0, 3);
@@ -101,7 +109,7 @@ function findFirstRecordArray(
   if (depth >= maxDepth) return null;
 
   for (const child of Object.values(value)) {
-    if (Array.isArray(child) && child.every(isRecord)) {
+    if (Array.isArray(child) && child.length > 0 && child.every(isRecord)) {
       return child as Record<string, unknown>[];
     }
 

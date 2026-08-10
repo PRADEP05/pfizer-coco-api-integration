@@ -32,6 +32,7 @@ export async function fetchVisualizationData(
   query: string,
   dataRequirements: string,
   apiEndpoint?: string,
+  queryParams?: Record<string, string>,
 ): Promise<VisualizationDataResult> {
   const config = await visualizationApiStore.getConfig();
 
@@ -79,7 +80,7 @@ export async function fetchVisualizationData(
     const raw = await client.callJson<unknown>({
       path: resolvedPath,
       method: 'GET',
-      // Do NOT send internal NanoBrowser params to external REST APIs.
+      query: queryParams,
     });
 
     const normalized = normalizeTabularData(raw);
@@ -97,4 +98,79 @@ export async function fetchVisualizationData(
 
     return { data: [], schema: [], warnings: [userMessage] };
   }
+}
+
+/**
+ * Fetch data from multiple API endpoints in parallel and merge the results.
+ *
+ * Used for multi-source analytics: Gross Sales vs Forecast, Brand Comparison,
+ * Strategic Reports, and any prompt requiring more than one CoCo API endpoint.
+ *
+ * Each record is tagged with a `_source` label (last path segment of its endpoint)
+ * so the visualizer and text-answer engine can distinguish data origins.
+ *
+ * When only one endpoint is provided, delegates directly to fetchVisualizationData.
+ *
+ * Note: /api/v1/performance-metrics/all-brands-metrics is DISABLED. For brand
+ * comparison, pass one entry per brand in apiEndpoints instead.
+ */
+export async function fetchMultipleVisualizationData(
+  query: string,
+  dataRequirements: string,
+  apiEndpoints: string[],
+  queryParams?: Record<string, string>,
+): Promise<VisualizationDataResult> {
+  if (apiEndpoints.length === 0) {
+    return { data: [], schema: [], warnings: ['No API endpoints provided.'] };
+  }
+
+  if (apiEndpoints.length === 1) {
+    return fetchVisualizationData(query, dataRequirements, apiEndpoints[0], queryParams);
+  }
+
+  const results = await Promise.allSettled(
+    apiEndpoints.map(ep => fetchVisualizationData(query, dataRequirements, ep, queryParams)),
+  );
+
+  const mergedData: Record<string, unknown>[] = [];
+  const allWarnings: string[] = [];
+  const schemaMap = new Map<string, VisualizationFieldSchema>();
+
+  for (let i = 0; i < results.length; i++) {
+    const outcome = results[i];
+    const endpoint = apiEndpoints[i];
+    // Use the last non-empty path segment as a human-readable source label.
+    const sourceLabel = endpoint.split('/').filter(Boolean).pop() ?? endpoint;
+
+    if (outcome.status === 'rejected') {
+      allWarnings.push(`Endpoint ${endpoint} failed: ${String(outcome.reason)}`);
+      continue;
+    }
+
+    const { data, schema, warnings } = outcome.value;
+    allWarnings.push(...warnings);
+
+    // Tag each record with its source endpoint so charts can label series correctly.
+    for (const record of data) {
+      mergedData.push({ ...record, _source: sourceLabel });
+    }
+
+    // Merge schemas — first definition of a field name wins to avoid duplicates.
+    for (const field of schema) {
+      if (!schemaMap.has(field.name)) {
+        schemaMap.set(field.name, field);
+      }
+    }
+  }
+
+  // Register _source in the schema when it was added to records.
+  if (mergedData.length > 0 && !schemaMap.has('_source')) {
+    schemaMap.set('_source', { name: '_source', type: 'string' });
+  }
+
+  return {
+    data: mergedData,
+    schema: Array.from(schemaMap.values()),
+    warnings: allWarnings,
+  };
 }

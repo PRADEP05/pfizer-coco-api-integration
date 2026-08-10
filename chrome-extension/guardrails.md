@@ -80,6 +80,32 @@ GET /api/v1/performance-metrics/all-metrics/e8c396e8-5c7e-4c92-bd9d-664808b38a98
 
 The extension API executor will resolve brand names to UUIDs automatically.
 
+### Multi-Source Queries
+
+For queries requiring data from more than one endpoint (e.g. Gross Sales vs Forecast, Brand Comparison, Strategic Reports):
+- Set `api_endpoints` (array) with all required paths. Leave `api_endpoint` empty.
+- The executor fetches all in parallel and merges results before visualization.
+- Example: `["/api/v1/performance-metrics/all-metrics/Paxlovid", "/api/v1/campaign-optimizer/metrics/Paxlovid"]`
+
+### Brand Comparison — all-brands-metrics is DISABLED
+
+`GET /api/v1/performance-metrics/all-brands-metrics` returns 500 and must never be used.
+
+For brand comparison, use `api_endpoints` with one entry per brand:
+```
+[
+  "/api/v1/performance-metrics/all-metrics/Paxlovid",
+  "/api/v1/performance-metrics/all-metrics/Nurtec",
+  "/api/v1/performance-metrics/all-metrics/Padcev"
+]
+```
+
+When `needs_api_data: true`, the Planner must set `done: false`.
+This keeps the executor loop alive so the visualization service can fetch the API data.
+Once API data is returned, the Planner re-runs and sets `done: true` with `final_answer`.
+
+Setting `done: true` while `needs_api_data: true` will cause the API call to never fire.
+
 ---
 
 ## 4. Entity Resolution Rules
@@ -118,6 +144,7 @@ GET /api/v1/metric-data-points
 
 GET /api/v1/audience-optimizer/{brand_name}/snapshot
 GET /api/v1/campaign-optimizer/metrics/{brand_name}
+GET /api/v1/campaign-optimizer/details
 GET /api/v1/ao-ai-summary/{brand_name}
 GET /api/v1/co-ai-summary/{brand_name}
 
@@ -125,8 +152,23 @@ GET /api/v1/co-ai-summary/{brand_name}
 
 GET /api/v1/brand-funnel/{brand_name}/summary
 GET /api/v1/performance-metrics/all-metrics/{brand_name}
+GET /api/v1/performance-metrics/metric/{metric_id}
+GET /api/v1/performance-metrics/dimensions/{brand_name}
 GET /api/v1/advanced-insights/{brand_name}
 GET /api/v1/daily-briefing/{brand_name}
+
+### Reporting endpoints
+
+GET /api/v1/competitive-insights/weekly-briefing
+
+Any endpoint not listed above is blocked by the API guardrail at runtime and will throw an error.
+
+### Disabled & Blocked Endpoints — must never be selected by the Planner
+
+- GET /api/v1/performance-metrics/all-brands-metrics — DISABLED (server returns 500)
+
+For brand comparison queries, use `api_endpoints` array with one entry per brand:
+  ["/api/v1/performance-metrics/all-metrics/Paxlovid", "/api/v1/performance-metrics/all-metrics/Nurtec", ...]
 
 ---
 
@@ -149,6 +191,25 @@ If the API returns 404, return the API error clearly. Do not pre-emptively tell 
 ---
 
 ## 7. Visualization Guardrails
+
+### Authoritative Endpoint-to-Visualization Mapping
+
+The Planner must use these visualization types exactly. These take precedence over the general conditions below:
+
+| Endpoint | Visualization Type |
+|---|---|
+| GET /api/v1/brands | table |
+| GET /api/v1/metric-data-points | line |
+| GET /api/v1/audience-optimizer/{brand_name}/snapshot | bar |
+| GET /api/v1/campaign-optimizer/metrics/{brand_name} | bar |
+| GET /api/v1/ao-ai-summary/{brand_name} | none |
+| GET /api/v1/co-ai-summary/{brand_name} | none |
+| GET /api/v1/brand-funnel/{brand_name}/summary | bar |
+| GET /api/v1/performance-metrics/all-metrics/{brand_name} | bar |
+| GET /api/v1/advanced-insights/{brand_name} | table |
+| GET /api/v1/daily-briefing/{brand_name} | table |
+
+### General Conditions (fallback, when not covered by the mapping above)
 
 Use bar charts when:
 

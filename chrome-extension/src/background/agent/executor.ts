@@ -7,7 +7,7 @@ import { inferVisualizationTypeFromQuery } from './agents/visualization';
 import { NavigatorPrompt } from './prompts/navigator';
 import { PlannerPrompt } from './prompts/planner';
 import type { VisualizationPayload, VisualizationType, GeneralSettingsConfig } from '@extension/storage';
-import { fetchVisualizationData } from '../services/visualization/dataFetcher';
+import { fetchVisualizationData, fetchMultipleVisualizationData } from '../services/visualization/dataFetcher';
 import { computeTextAnswer } from '../services/visualization/textAnswer';
 import { createLogger } from '@src/background/log';
 import MessageManager from './messages/service';
@@ -416,6 +416,10 @@ export class Executor {
     const dataRequirements = plannerResult?.api_data_requirements ?? '';
     const needsApiData = plannerResult?.needs_api_data ?? false;
     const apiEndpoint = plannerResult?.api_endpoint ?? '';
+    const apiEndpoints = (plannerResult?.api_endpoints ?? []).filter(Boolean);
+    const queryParams = plannerResult?.api_query_params as Record<string, string> | undefined;
+    // Prefer the array (multi-source) when non-empty; fall back to singular api_endpoint for backward compat.
+    const endpointsToFetch = apiEndpoints.length > 0 ? apiEndpoints : apiEndpoint ? [apiEndpoint] : [];
 
     // Safety-net override: if the Planner returned 'none' but the query clearly
     // implies a comparison / distribution / trend / relationship, infer the chart
@@ -431,11 +435,19 @@ export class Executor {
 
     this.context.emitEvent(Actors.VISUALIZER, ExecutionState.STEP_START, 'Fetching data from API...');
 
-    const { data, schema, warnings } = await fetchVisualizationData(
-      query,
-      dataRequirements || `Provide data relevant to: ${query}`,
-      apiEndpoint || undefined,
-    );
+    const { data, schema, warnings } = endpointsToFetch.length > 1
+      ? await fetchMultipleVisualizationData(
+          query,
+          dataRequirements || `Provide data relevant to: ${query}`,
+          endpointsToFetch,
+          queryParams,
+        )
+      : await fetchVisualizationData(
+          query,
+          dataRequirements || `Provide data relevant to: ${query}`,
+          endpointsToFetch[0], // undefined when empty → uses configured default path
+          queryParams,
+        );
 
     // No usable data from the API → emit a visible message to the user
     if (data.length === 0) {
@@ -495,6 +507,21 @@ export class Executor {
     if (this.onVisualizationPayload) {
       this.onVisualizationPayload(payload);
     }
+
+    // For analytics requests: emit a key-metrics narrative alongside the chart.
+    // This surfaces the most relevant numbers in plain text so the user doesn't
+    // have to read the chart alone. A richer LLM narrative requires a post-API
+    // Planner re-run (future enhancement).
+    if (needsApiData) {
+      const { answer, hasResult } = computeTextAnswer(query, data, schema);
+      if (hasResult && answer) {
+        this.context.emitEvent(Actors.VISUALIZER, ExecutionState.STEP_OK, answer);
+        if (!this.context.finalAnswer) {
+          this.context.finalAnswer = answer;
+        }
+      }
+    }
+
     return { hadRelevantData: true };
   }
 

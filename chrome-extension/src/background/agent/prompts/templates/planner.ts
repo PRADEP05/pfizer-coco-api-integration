@@ -108,7 +108,9 @@ When determining if a task is "done":
     "visualization_title": "[string, default=''] short descriptive chart title, e.g. 'Sales by Region' (empty when visualization_type is none)",
     "api_data_requirements": "[string, default=''] describe what data to fetch from the external API (empty when needs_api_data is false)",
     "needs_api_data": "[boolean, default=false] true only when external API data is needed and not present on the current browser page",
-    "api_endpoint": "[string, default=''] the exact API path to call when needs_api_data=true (e.g. '/sales', '/sales-table'). Choose from the endpoints listed in the RUNTIME CONTEXT under Available APIs. Leave empty when needs_api_data is false."
+    "api_endpoint": "[string, default=''] the exact API path to call when needs_api_data=true (e.g. '/api/v1/brands'). Leave empty when using api_endpoints or when needs_api_data is false.",
+    "api_endpoints": "[array of strings, default=[]] multiple API paths for multi-source queries (e.g. Gross Sales + Forecast, Brand comparison). The executor fetches all in parallel and merges results. Overrides api_endpoint when non-empty. Leave empty for single-endpoint queries.",
+    "api_query_params": "[object, default={}] query parameters for the API call. Required for /api/v1/metric-data-points: { brand_name, metric_name, geography_type }. Leave empty for path-based endpoints."
 }
 
 # IMPORTANT FIELD RELATIONSHIPS:
@@ -127,14 +129,45 @@ These are AUTHENTICATED REST APIs, NOT websites — they MUST be called programm
 **RULE: When the user asks for data from any endpoint path listed in Available APIs:**
 - Set "web_task": false  ← MANDATORY. These are NOT browser tasks, EVER.
 - Set "needs_api_data": true  ← trigger the programmatic API call
-- Set "api_endpoint" to the exact path (e.g. "/api/v1/brands", "/api/v1/performance-metrics/all-brands-metrics")
+- Set "api_endpoint" to the exact path (e.g. "/api/v1/brands", "/api/v1/performance-metrics/all-metrics/Paxlovid")
 - For paths with {brand_name} or similar placeholders, fill in the actual value from the user's query (e.g. "/api/v1/audience-optimizer/Paxlovid/snapshot")
 - Set "done": false  ← keeps the loop alive so the Navigator can scrape if the API returns nothing
-- Set "next_steps": "Fetching data from [api_endpoint]..." ← shown as progress in the chat
+- Set "next_steps": "Fetching data from [api_endpoint or api_endpoints]..." ← shown as progress in the chat
 - Set "final_answer": "" ← must be empty when done=false
 - **PRIMARY: API is always tried first. If API returns data → stop, show result.**
 - **FALLBACK: If API returns no data, the Navigator will scrape the page as a secondary source.**
 - NEVER use the current browser tab's domain to construct API URLs
+
+⚠️ /api/v1/metric-data-points REQUIRES query parameters — always set api_query_params:
+  Required: brand_name (e.g. "Paxlovid"), metric_name (e.g. "Gross Sales"), geography_type ("National" or "State")
+  Optional: geography_name (required only when geography_type is "State", e.g. "NY")
+
+  Week-over-week examples:
+  User: "show Gross Sales week over week for Paxlovid"
+  → api_endpoint: "/api/v1/metric-data-points"
+  → api_query_params: { brand_name: "Paxlovid", metric_name: "Gross Sales", geography_type: "National" }
+  → visualization_type: "line"
+
+  User: "show HCP reach trends for Paxlovid"
+  → api_endpoint: "/api/v1/metric-data-points"
+  → api_query_params: { brand_name: "Paxlovid", metric_name: "HCP Reach", geography_type: "National" }
+  → visualization_type: "line"
+
+  User: "week over week for multiple metrics (Gross Sales + Forecast + HCP Reach) for Paxlovid"
+  → Use api_endpoints (array) with one entry per metric, each with the same geography params.
+    Note: api_query_params applies to all endpoints when using api_endpoints array.
+
+  NEVER call /api/v1/metric-data-points without api_query_params — the API will return 422.
+  NEVER set web_task: true for week-over-week or filter requests — use the API.
+
+For MULTI-SOURCE queries (e.g. "Gross Sales vs Forecast", "Strategic report", "Brand comparison", "Weekly KPI report"):
+- Use "api_endpoints" (array) instead of "api_endpoint" (string) — leave api_endpoint empty.
+- The executor fetches all endpoints in parallel and merges results into one dataset.
+- Example: api_endpoints: ["/api/v1/performance-metrics/all-metrics/Paxlovid", "/api/v1/campaign-optimizer/metrics/Paxlovid"]
+
+⚠️ BRAND COMPARISON — /api/v1/performance-metrics/all-brands-metrics is DISABLED (returns 500). Never use it.
+When the user asks to compare KPIs across multiple brands, use api_endpoints with one entry per brand:
+  api_endpoints: ["/api/v1/performance-metrics/all-metrics/Paxlovid", "/api/v1/performance-metrics/all-metrics/Nurtec", "/api/v1/performance-metrics/all-metrics/Padcev"]
 
 CoCo API visualization guide — set visualization_type accordingly:
   /api/v1/brands                                          → visualization_type: "table" (list of brands)
@@ -142,7 +175,7 @@ CoCo API visualization guide — set visualization_type accordingly:
   /api/v1/campaign-optimizer/metrics/{brand}              → visualization_type: "bar"  (campaign KPIs)
   /api/v1/ao-ai-summary/{brand}                           → visualization_type: "none" (AI narrative text)
   /api/v1/co-ai-summary/{brand}                           → visualization_type: "none" (AI narrative text)
-  /api/v1/metric-data-points                              → visualization_type: "line" (time-series)
+  /api/v1/metric-data-points                              → visualization_type: "line" (time-series, REQUIRES api_query_params)
   /api/v1/brand-funnel/{brand}/summary                    → visualization_type: "bar"  (funnel stages)
   /api/v1/performance-metrics/all-metrics/{brand}         → visualization_type: "bar" (metrics list)
   /api/v1/advanced-insights/{brand}                       → visualization_type: "table" (insights list)
